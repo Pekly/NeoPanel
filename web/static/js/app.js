@@ -10031,10 +10031,6 @@ function openNodeModal(nodeId = null) {
 
         <!-- Process Isolation -->
         <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 14px;">
-          <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--tx-muted); margin-bottom: 8px;">Security &amp; Sandboxing</div>
-          <label class="f" style="margin-bottom: 0;">
-            <span>Process Isolation Engine</span>
-            <select id="nm-isolation">
               <option value="auto" ${existing?.isolation_engine === 'auto' ? 'selected' : ''}>Automatic (Linux: bwrap + systemd required; Windows: Job Object, no filesystem jail)</option>
               <option value="bubblewrap" ${(existing?.isolation_engine || 'bubblewrap') === 'bubblewrap' ? 'selected' : ''}>Bubblewrap (bwrap jailed filesystem + systemd slice)</option>
               <option value="none" ${['none', 'process'].includes(existing?.isolation_engine) ? 'selected' : ''}>Host Direct (No filesystem jail; Windows Job Object)</option>

@@ -6,7 +6,7 @@
   'use strict';
   const doc = global.document;
   const workerURL = new URL('./editor-syntax-worker.js', doc.currentScript?.src || new URL('/static/js/editor-syntax.js', doc.baseURI)).href;
-  const MAX_CHARS = 200000, MAX_RUNS = 24000, DEBOUNCE_MS = 120, TIMEOUT_MS = 2000;
+  const MAX_CHARS = 200000, MAX_RUNS = 24000, DEBOUNCE_MS = 16, TIMEOUT_MS = 2000;
   const extensions = Object.freeze({
     json: 'json', mcmeta: 'json', jsonc: 'javascript', yaml: 'yaml', yml: 'yaml', toml: 'toml',
     ini: 'ini', cfg: 'ini', conf: 'ini', properties: 'properties', lang: 'properties',
@@ -172,31 +172,33 @@
         worker.postMessage({ generation, version, language, text });
       } catch (_) { fail('coloring unavailable'); }
     }
-    function refresh() {
+    function refresh(clearMirror = true) {
       if (disposed) return;
       version++; ready = false;
       global.clearTimeout(debounce); debounce = null;
-      // Never show out-of-date tokens under current text, even during IME composition.
-      plain(); updateGutter(); sync();
+      if (clearMirror) plain();
+      updateGutter(); sync();
       if (ed.value.length > MAX_CHARS) {
-        stopWorker(); message('Plain text — coloring disabled above 200,000 characters'); return;
+        plain(); stopWorker(); message('Plain text — coloring disabled above 200,000 characters'); return;
       }
-      if (language === 'plain') { message('No syntax coloring'); return; }
-      if (forced?.matches) { stopWorker(); message('Plain text — high contrast'); return; }
-      if (!styled) { message('Plain text — syntax stylesheet unavailable'); return; }
-      if (failed) { message('Plain text — ' + failed); return; }
+      if (language === 'plain') { plain(); message('No syntax coloring'); return; }
+      if (forced?.matches) { plain(); stopWorker(); message('Plain text — high contrast'); return; }
+      if (!styled) { plain(); message('Plain text — syntax stylesheet unavailable'); return; }
+      if (failed) { plain(); message('Plain text — ' + failed); return; }
+      if (composing) { plain(); }
       message('Syntax');
       if (!composing) debounce = global.setTimeout(() => { debounce = null; ready = true; request(); }, DEBOUNCE_MS);
     }
-    function compositionStart() { composing = true; refresh(); }
-    function compositionEnd() { composing = false; refresh(); }
+    function onInput() { refresh(false); }
+    function compositionStart() { composing = true; refresh(true); }
+    function compositionEnd() { composing = false; refresh(true); }
     function dispose() {
       if (disposed) return;
       disposed = true;
       global.clearTimeout(debounce);
       stopWorker(); observer?.disconnect();
       forced?.removeEventListener?.('change', refresh);
-      ed.removeEventListener('input', refresh);
+      ed.removeEventListener('input', onInput);
       ed.removeEventListener('scroll', sync);
       ed.removeEventListener('keyup', updateCursor);
       ed.removeEventListener('click', updateCursor);
@@ -213,7 +215,7 @@
     }
     const observer = typeof global.ResizeObserver === 'function' ? new global.ResizeObserver(sync) : null;
     observer?.observe(ed);
-    ed.addEventListener('input', refresh);
+    ed.addEventListener('input', onInput);
     ed.addEventListener('scroll', sync, { passive: true });
     ed.addEventListener('keyup', updateCursor);
     ed.addEventListener('click', updateCursor);

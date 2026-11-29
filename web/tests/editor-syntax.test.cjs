@@ -169,7 +169,7 @@ test('bind preserves native textarea, input listener, focus, selection and scrol
   assert.equal(s.document.activeElement, s.ed); assert.equal(s.mirror.getAttribute('aria-hidden'), 'true');
   assert.equal(s.mirror.getAttribute('contenteditable'), null); assert.equal(s.status.getAttribute('role'), 'status');
   assert.equal(s.mirror.style.width, '620px'); assert.equal(s.mirror.style.height, '360px');
-  s.advance(119); assert.equal(s.workers.length, 0); s.advance(1);
+  s.advance(15); assert.equal(s.workers.length, 0); s.advance(1);
   assert.equal(s.workers[0].url, 'https://panel.test/static/js/editor-syntax-worker.js');
   s.workers[0].reply();
   assert.equal(s.mirror.textContent, text + '\u200b');
@@ -181,18 +181,18 @@ test('bind preserves native textarea, input listener, focus, selection and scrol
   assert.equal(s.mirror.scrollTop, 120); assert.equal(s.mirror.scrollLeft, 200);
   s.ed.clientWidth = 500; s.ed.clientHeight = 200; s.observers[0].fn();
   assert.equal(s.mirror.style.width, '500px'); assert.equal(s.mirror.style.height, '200px');
-  s.ed.emit('input'); assert.equal(s.originalInputs(), 1); assert.equal(s.mirror.textContent, '');
-  assert.ok(!s.wrapper.classList.contains('np-syntax-colored'));
+  s.ed.emit('input'); assert.equal(s.originalInputs(), 1); assert.equal(s.mirror.textContent, text + '\u200b');
+  assert.ok(s.wrapper.classList.contains('np-syntax-colored'));
 });
 
 test('typing debounce, stale versions/generations, and single-flight queue', () => {
-  const s = setup(); s.advance(120); const w = s.workers[0], old = w.jobs[0];
-  for (let i = 0; i < 8; i++) { s.ed.value = String(i); s.ed.emit('input'); s.advance(50); }
-  assert.equal(w.jobs.length, 1); s.advance(120);
+  const s = setup(); s.advance(16); const w = s.workers[0], old = w.jobs[0];
+  for (let i = 0; i < 8; i++) { s.ed.value = String(i); s.ed.emit('input'); s.advance(8); }
+  assert.equal(w.jobs.length, 1); s.advance(16);
   w.reply(old, { generation: old.generation - 1 }); assert.equal(w.jobs.length, 1);
   w.reply(old); assert.equal(s.mirror.textContent, ''); assert.equal(w.jobs.length, 2);
   w.reply(); assert.equal(s.mirror.textContent, '7\u200b');
-  s.ed.value = 'programmatic'; s.api.refresh(); assert.equal(s.mirror.textContent, ''); s.advance(120); w.reply();
+  s.ed.value = 'programmatic'; s.api.refresh(); assert.equal(s.mirror.textContent, ''); s.advance(16); w.reply();
   assert.equal(s.mirror.textContent, 'programmatic\u200b');
 });
 
@@ -207,7 +207,7 @@ test('worker watchdog is not extended by typing; timeout terminates with visible
 test('large files never reach a worker; crossing the cap stops inflight work and shrinking can recover', () => {
   const large = setup({ text: 'x'.repeat(200001) }); large.advance(5000);
   assert.equal(large.workers.length, 0); assert.match(large.status.textContent, /disabled above 200,000/);
-  large.ed.value = '{}'; large.api.refresh(); large.advance(120); assert.equal(large.workers.length, 1);
+  large.ed.value = '{}'; large.api.refresh(); large.advance(16); assert.equal(large.workers.length, 1);
   large.ed.value = 'x'.repeat(200001); large.ed.emit('input'); assert.equal(large.workers[0].terminated, true);
   assert.equal(large.timers.size, 0);
 });
