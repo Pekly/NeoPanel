@@ -80,6 +80,27 @@ function updateEditorStatus() {
     button.setAttribute('aria-disabled', String(button.disabled));
   }
 }
+function editorCommentPrefix(path) {
+  const lang = window.NPEditorSyntax?.languageFor?.(path) || 'plain';
+  if (['javascript', 'typescript', 'java', 'go', 'rust', 'css'].includes(lang)) return '// ';
+  if (['sql', 'lua'].includes(lang)) return '-- ';
+  return '# ';
+}
+function formatActiveJsonFile() {
+  const ed = document.querySelector('#ed');
+  const e = QOL.editor;
+  if (!ed || !activeQolEditor(e) || ed.readOnly || ed.disabled) return;
+  try {
+    const formatted = JSON.stringify(JSON.parse(ed.value), null, 2);
+    ed.setRangeText(formatted, 0, ed.value.length, 'start');
+    captureEditor(); updateEditorStatus();
+    window.NPEditorSyntax?.refresh();
+    window.NPFind?.refresh();
+    toast('Formatted JSON', 'ok');
+  } catch (err) {
+    toast('Invalid JSON: ' + (err?.message || 'syntax error'), 'bad');
+  }
+}
 function bindQolEditor() {
   const ed = document.querySelector('#ed');
   const e = QOL.editor;
@@ -88,16 +109,101 @@ function bindQolEditor() {
   ed.dataset.editorSession = String(e.session);
   ed.value = e.content;
   if (e.selection) { ed.setSelectionRange(e.selection[0], e.selection[1]); ed.scrollTop = e.selection[2]; }
+  const syncAfterEdit = () => {
+    captureEditor(); updateEditorStatus();
+    window.NPEditorSyntax?.refresh();
+    window.NPFind?.refresh();
+  };
   ed.addEventListener('input', () => { captureEditor(); updateEditorStatus(); });
+  const pairs = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'" };
+  const closers = new Set([')', ']', '}', '"', "'"]);
   ed.addEventListener('keydown', event => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-      event.preventDefault(); saveActiveFile();
-    } else if (event.key === 'Tab' && !ed.readOnly && !ed.disabled) {
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && event.key.toLowerCase() === 's') {
+      event.preventDefault(); saveActiveFile(); return;
+    }
+    if (event.altKey && event.key.toLowerCase() === 'z') {
+      event.preventDefault(); window.NPEditorSyntax?.toggleWrap?.(); return;
+    }
+    if (ed.readOnly || ed.disabled) return;
+    const start = ed.selectionStart, end = ed.selectionEnd, val = ed.value;
+    if (mod && event.key === '/') {
       event.preventDefault();
-      ed.setRangeText('  ', ed.selectionStart, ed.selectionEnd, 'end');
-      captureEditor(); updateEditorStatus();
-      window.NPEditorSyntax?.refresh();
-      window.NPFind?.refresh();
+      const prefix = editorCommentPrefix(e.path), trimmed = prefix.trim();
+      const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+      let lineEnd = val.indexOf('\n', end);
+      if (lineEnd === -1) lineEnd = val.length;
+      const block = val.slice(lineStart, lineEnd);
+      const lines = block.split('\n');
+      const allCommented = lines.every(l => !l.trim() || l.trimStart().startsWith(trimmed));
+      const updated = lines.map(l => {
+        if (!l.trim()) return l;
+        if (allCommented) return l.replace(new RegExp('^(\\s*)' + trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' ?'), '$1');
+        return l.replace(/^(\s*)/, '$1' + prefix);
+      }).join('\n');
+      ed.setRangeText(updated, lineStart, lineEnd, 'select');
+      syncAfterEdit(); return;
+    }
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      if (start === end && !event.shiftKey) {
+        ed.setRangeText('  ', start, end, 'end');
+      } else {
+        const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+        let lineEnd = val.indexOf('\n', end);
+        if (lineEnd === -1) lineEnd = val.length;
+        const lines = val.slice(lineStart, lineEnd).split('\n');
+        const updated = lines.map(l => event.shiftKey ? l.replace(/^ {1,2}|\t/, '') : '  ' + l).join('\n');
+        ed.setRangeText(updated, lineStart, lineEnd, 'select');
+      }
+      syncAfterEdit(); return;
+    }
+    if (event.key === 'Enter' && start === end) {
+      event.preventDefault();
+      const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+      const beforeCursor = val.slice(lineStart, start);
+      const indent = (beforeCursor.match(/^[ \t]*/) || [''])[0];
+      const extra = /[{[:]\s*$/.test(beforeCursor) ? '  ' : '';
+      const nextChar = val[start];
+      if ((beforeCursor.endsWith('{') && nextChar === '}') || (beforeCursor.endsWith('[') && nextChar === ']')) {
+        const insert = '\n' + indent + '  \n' + indent;
+        ed.setRangeText(insert, start, end, 'end');
+        const pos = start + 1 + indent.length + 2;
+        ed.setSelectionRange(pos, pos);
+      } else {
+        ed.setRangeText('\n' + indent + extra, start, end, 'end');
+      }
+      syncAfterEdit(); return;
+    }
+    if (event.key === 'Backspace' && start === end && start > 0 && pairs[val[start - 1]] === val[start]) {
+      event.preventDefault();
+      ed.setRangeText('', start - 1, start + 1, 'end');
+      syncAfterEdit(); return;
+    }
+    if (!mod && !event.altKey && pairs[event.key]) {
+      const close = pairs[event.key];
+      if (start !== end) {
+        event.preventDefault();
+        const selected = val.slice(start, end);
+        ed.setRangeText(event.key + selected + close, start, end, 'select');
+        ed.setSelectionRange(start + 1, end + 1);
+        syncAfterEdit(); return;
+      }
+      if (event.key === close && val[start] === close) {
+        event.preventDefault();
+        ed.setSelectionRange(start + 1, start + 1);
+        return;
+      }
+      if (!val[start] || /[\s)\]},;:]/.test(val[start])) {
+        event.preventDefault();
+        ed.setRangeText(event.key + close, start, end, 'end');
+        ed.setSelectionRange(start + 1, start + 1);
+        syncAfterEdit(); return;
+      }
+    }
+    if (!mod && !event.altKey && closers.has(event.key) && start === end && val[start] === event.key) {
+      event.preventDefault();
+      ed.setSelectionRange(start + 1, start + 1);
     }
   });
   updateEditorStatus();

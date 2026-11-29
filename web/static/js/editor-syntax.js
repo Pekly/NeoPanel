@@ -6,7 +6,7 @@
   'use strict';
   const doc = global.document;
   const workerURL = new URL('./editor-syntax-worker.js', doc.currentScript?.src || new URL('/static/js/editor-syntax.js', doc.baseURI)).href;
-  const MAX_CHARS = 200000, MAX_RUNS = 6000, DEBOUNCE_MS = 120, TIMEOUT_MS = 2000;
+  const MAX_CHARS = 200000, MAX_RUNS = 24000, DEBOUNCE_MS = 120, TIMEOUT_MS = 2000;
   const extensions = Object.freeze({
     json: 'json', mcmeta: 'json', jsonc: 'javascript', yaml: 'yaml', yml: 'yaml', toml: 'toml',
     ini: 'ini', cfg: 'ini', conf: 'ini', properties: 'properties', lang: 'properties',
@@ -39,30 +39,55 @@
     const generation = ++nextGeneration, language = languageFor(filename);
     const parent = ed.parentNode, oldWrap = ed.getAttribute('wrap');
     const focused = doc.activeElement === ed, top = ed.scrollTop, left = ed.scrollLeft;
-    const wrapper = doc.createElement('div'), mirror = doc.createElement('pre'), status = doc.createElement('div');
+    const wrapper = doc.createElement('div'), mirror = doc.createElement('pre'), gutter = doc.createElement('pre'), status = doc.createElement('div');
     // #ed stays the only editable source; NPMotion already skips #ed / .np-editor-workspace.
     wrapper.className = 'np-syntax-editor';
     mirror.className = 'np-syntax-mirror';
     mirror.setAttribute('aria-hidden', 'true');
+    gutter.className = 'np-syntax-gutter';
+    gutter.setAttribute('aria-hidden', 'true');
     status.className = 'np-syntax-status';
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
     parent.insertBefore(wrapper, ed);
     wrapper.appendChild(mirror);
     wrapper.appendChild(ed);
+    wrapper.appendChild(gutter);
     parent.insertBefore(status, wrapper.nextSibling);
     ed.classList.add('np-syntax-input');
     ed.setAttribute('wrap', 'off');
     if (focused) ed.focus({ preventScroll: true });
     ed.scrollTop = top; ed.scrollLeft = left;
     const forced = global.matchMedia?.('(forced-colors: active)');
-    let disposed = false, composing = false, failed = '', version = 0;
+    let disposed = false, composing = false, failed = '', version = 0, lastLineCount = -1, lastDetail = '';
     let worker = null, inflight = null, debounce = null, watchdog = null, ready = false;
     const styled = global.getComputedStyle(mirror).getPropertyValue('--np-syntax-ready').trim() === '1';
 
+    function cursorPos() {
+      const pos = Number.isInteger(ed.selectionStart) ? ed.selectionStart : 0;
+      const before = ed.value.slice(0, pos);
+      const lines = before.split('\n');
+      return { line: lines.length, col: lines[lines.length - 1].length + 1 };
+    }
+    function updateGutter() {
+      if (disposed) return;
+      const count = ed.value ? ed.value.split('\n').length : 1;
+      if (count !== lastLineCount) {
+        lastLineCount = count;
+        const nums = new Array(count);
+        for (let i = 0; i < count; i++) nums[i] = i + 1;
+        gutter.textContent = nums.join('\n') + '\n';
+      }
+    }
     function message(detail) {
-      const text = labels[language] + (detail ? ' · ' + detail : '');
+      if (detail !== undefined) lastDetail = detail;
+      const { line, col } = cursorPos();
+      const text = `${labels[language]}${lastDetail ? ' · ' + lastDetail : ''} · Ln ${line}, Col ${col} · Spaces: 2 · UTF-8`;
       if (status.textContent !== text) status.textContent = text;
+    }
+    function updateCursor() {
+      if (disposed) return;
+      message();
     }
     function plain() {
       wrapper.classList.remove('np-syntax-colored');
@@ -75,6 +100,15 @@
       mirror.style.height = ed.clientHeight + 'px';
       mirror.scrollTop = ed.scrollTop;
       mirror.scrollLeft = ed.scrollLeft;
+      gutter.style.height = ed.clientHeight + 'px';
+      gutter.scrollTop = ed.scrollTop;
+    }
+    function toggleWrap() {
+      if (disposed) return false;
+      const wrapped = wrapper.classList.toggle('np-syntax-wrapped');
+      ed.setAttribute('wrap', wrapped ? 'soft' : 'off');
+      sync();
+      return wrapped;
     }
     function stopWorker() {
       global.clearTimeout(watchdog); watchdog = null;
@@ -143,7 +177,7 @@
       version++; ready = false;
       global.clearTimeout(debounce); debounce = null;
       // Never show out-of-date tokens under current text, even during IME composition.
-      plain(); sync();
+      plain(); updateGutter(); sync();
       if (ed.value.length > MAX_CHARS) {
         stopWorker(); message('Plain text — coloring disabled above 200,000 characters'); return;
       }
@@ -164,6 +198,8 @@
       forced?.removeEventListener?.('change', refresh);
       ed.removeEventListener('input', refresh);
       ed.removeEventListener('scroll', sync);
+      ed.removeEventListener('keyup', updateCursor);
+      ed.removeEventListener('click', updateCursor);
       ed.removeEventListener('compositionstart', compositionStart);
       ed.removeEventListener('compositionend', compositionEnd);
       ed.classList.remove('np-syntax-input');
@@ -179,16 +215,18 @@
     observer?.observe(ed);
     ed.addEventListener('input', refresh);
     ed.addEventListener('scroll', sync, { passive: true });
+    ed.addEventListener('keyup', updateCursor);
+    ed.addEventListener('click', updateCursor);
     ed.addEventListener('compositionstart', compositionStart);
     ed.addEventListener('compositionend', compositionEnd);
     forced?.addEventListener?.('change', refresh);
-    const controller = Object.freeze({ refresh, dispose });
+    const controller = Object.freeze({ refresh, dispose, toggleWrap });
     active = controller;
     refresh();
     return controller;
   }
   global.NPEditorSyntax = Object.freeze({ bind, languageFor,
-    refresh: () => active?.refresh(), dispose: () => active?.dispose(),
+    refresh: () => active?.refresh(), dispose: () => active?.dispose(), toggleWrap: () => active?.toggleWrap(),
     limits: Object.freeze({ maxChars: MAX_CHARS, maxRuns: MAX_RUNS, debounceMs: DEBOUNCE_MS, timeoutMs: TIMEOUT_MS })
   });
 })(window);

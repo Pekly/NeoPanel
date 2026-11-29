@@ -6353,6 +6353,8 @@ const V = {
           </div>
           <div class="row" style="gap: 8px;">
             <button type="button" class="btn sm" onclick="window.NPFind?.open()" title="Find in file (Ctrl/Cmd + F)">${ic('search', 14)} Find</button>
+            <button type="button" class="btn sm" onclick="window.NPEditorSyntax?.toggleWrap?.()" title="Toggle word wrap (Alt + Z)">Wrap</button>
+            ${/\.(json|mcmeta)$/i.test(S.editingFile) ? `<button type="button" class="btn sm" onclick="formatActiveJsonFile()" title="Format JSON">Format</button>` : ''}
             <button class="btn sm" data-path="${esc(S.editingFile)}" onclick="downloadFileItem(this.dataset.path)">${ic('download', 14)} Download</button>
             <button id="editor-save-btn" class="btn sm pr" onclick="saveActiveFile()" title="Ctrl/Cmd + S">${ic('download', 14)} Save File</button>
           </div>
@@ -11388,7 +11390,7 @@ function renderServerTransferBannerHtml(srv) {
         <div class="row" style="gap:8px;">
           ${ij.speed_bps > 0 ? `<span class="chip mono" style="font-size:11px;">${formatTransferSpeed(ij.speed_bps)}</span>` : ''}
           <button type="button" class="btn sm" onclick="window.NPSFTPImport?.open()">Details</button>
-          <button type="button" class="btn sm dg" onclick="cancelBackgroundImport('${esc(ij.id)}')">Cancel</button>
+          <button type="button" class="btn sm dg" data-job-id="${esc(ij.id)}" onclick="cancelBackgroundImport(this.dataset.jobId)">Cancel</button>
         </div>
       </div>
       <div style="height:6px; background:rgba(255,255,255,0.08); border-radius:999px; overflow:hidden; margin-bottom:5px;">
@@ -11408,7 +11410,7 @@ function renderServerTransferBannerHtml(srv) {
         </div>
         <div class="row" style="gap:8px;">
           <span class="chip mono" style="font-size:11px;">${formatTransferSpeed(uj.speed_bps)}</span>
-          <button type="button" class="btn sm dg" onclick="cancelUploadFromURL('${esc(uj.id)}')">Cancel</button>
+          <button type="button" class="btn sm dg" data-job-id="${esc(uj.id)}" onclick="cancelUploadFromURL(this.dataset.jobId)">Cancel</button>
         </div>
       </div>
       <div style="height:6px; background:rgba(255,255,255,0.08); border-radius:999px; overflow:hidden; margin-bottom:5px;">

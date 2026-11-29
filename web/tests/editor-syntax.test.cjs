@@ -150,7 +150,7 @@ test('actual worker tokenizes all bundled languages into bounded offsets, never 
     assert.equal(result.error, undefined, language); assert.equal(result.generation, 7); assert.equal(result.version, 3);
     assert.equal(result.runs.at(-1)[0], text.length, language);
     assert.ok(result.runs.some(run => run[1]), language);
-    assert.ok(result.runs.length <= 6000); assert.equal(result.html, undefined);
+    assert.ok(result.runs.length <= 24000); assert.equal(result.html, undefined);
     let start = 0, rebuilt = '';
     for (const [end, kind] of result.runs) { assert.ok(end > start); assert.match(kind, /^[a-z]*$/); rebuilt += text.slice(start, end); start = end; }
     assert.equal(rebuilt, text);
@@ -158,7 +158,7 @@ test('actual worker tokenizes all bundled languages into bounded offsets, never 
   assert.equal(worker.imports.length, 1);
   assert.equal(worker.run('json', 'x'.repeat(200001)).error, 'limit');
   assert.equal(worker.run('__proto__', 'x').error, 'limit');
-  assert.equal(worker.run('json', '[' + '1,'.repeat(4000) + '0]').error, 'complexity');
+  assert.equal(worker.run('json', '[' + '1,'.repeat(13000) + '0]').error, 'complexity');
   assert.equal(worker.run('json', '').runs.length, 0);
 });
 

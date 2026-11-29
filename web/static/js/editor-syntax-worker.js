@@ -4,7 +4,7 @@ self.Prism = { manual: true, disableWorkerMessageHandler: true };
 importScripts('../vendor/prism-1.30.0/prism.js');
 
 const MAX_CHARS = 200000;
-const MAX_RUNS = 6000;
+const MAX_RUNS = 24000;
 const languages = new Set(['markup', 'css', 'javascript', 'typescript', 'json', 'yaml',
   'toml', 'ini', 'properties', 'java', 'python', 'bash', 'powershell', 'sql',
   'markdown', 'go', 'rust', 'lua', 'docker']);
