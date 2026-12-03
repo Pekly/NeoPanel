@@ -13,13 +13,13 @@ I built it because Pterodactyl was more than I needed to run a few Minecraft ser
 - Java version manager (8, 17, 21, 25) that picks a runtime per Minecraft version
 - Plugin and mod search/install through Modrinth
 - Backups, port allocations, player management (op, kick, ban, whitelist)
+- Subusers: give other people access to a specific server with per-server permissions
 - Multiple nodes: run the same binary in `--node` mode on another machine and manage it from one panel
 - Themes, branding options and a small JS mod API for custom pages and widgets
 
 ## What it doesn't do
 
 - No Docker or generic game "eggs". It runs Java processes directly on the host.
-- No per-server subuser permissions. Users are either `admin` or `user`.
 - No hosted MySQL/MariaDB. Per-server databases are SQLite.
 - No built-in billing. You can link an external storefront into the sidebar.
 
